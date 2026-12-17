@@ -10,6 +10,7 @@ A stateful, natural-language Excel assistant powered by Google Gemini (`google-g
 - **Pivot Tables & Charts**: Build cross-tabulations and column, bar, line, or pie charts exported directly into `.xlsx` sheets.
 - **Streamlit Testing & Review UI (`app.py`)**:
   - Upload any `.xlsx` workbook (or test with the included `practice.xlsx`).
+  - Automatic data cleaning status: blank rows are excluded, headers are normalized, text whitespace is trimmed, and currency/numeric values are parsed.
   - Switch active worksheets, override header rows, and inspect detected schemas.
   - View the generated `AgentPlan` JSON and execution timing on every turn.
   - Built-in **Tester Review & Feedback** form (👍/👎 + notes) saved to `review_logs.jsonl` with a **Review Logs** dashboard and JSONL/CSV export.

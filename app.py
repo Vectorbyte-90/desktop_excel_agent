@@ -113,6 +113,42 @@ def _read_export_bytes(export_path_str: Optional[str]) -> Optional[bytes]:
     return None
 
 
+def _render_data_cleaning_status(session: ExcelAgentSession) -> None:
+    st.subheader("Data Cleaning")
+    st.success("Automatic cleaning enabled")
+
+    active_profile = (
+        session.profile.sheets.get(session.active_sheet)
+        if session.active_sheet
+        else None
+    )
+    if active_profile is None:
+        st.caption("No usable worksheet is selected.")
+        return
+
+    active_df = session.workbook_data.get_df(session.active_sheet)
+    blank_count = int(active_df.isna().sum().sum())
+    c1, c2 = st.columns(2)
+    c1.metric("Data Rows", active_profile.row_count)
+    c2.metric("Blank Cells", blank_count)
+
+    with st.expander("Cleaning details", expanded=False):
+        st.caption(
+            "Applied automatically while loading the workbook: blank rows removed, "
+            "header names normalized, surrounding text whitespace trimmed, and "
+            "currency/numeric values parsed."
+        )
+        st.write(
+            f"Detected header row: **{active_profile.header_row}** · "
+            f"Columns: **{active_profile.column_count}**"
+        )
+        if active_profile.warnings:
+            for warning in active_profile.warnings:
+                st.warning(warning)
+        else:
+            st.caption("No mixed-type or formula-cache warnings detected.")
+
+
 def _run_question(session: ExcelAgentSession, question: str, workbook_name: str) -> None:
     turn_id = uuid.uuid4().hex[:8]
     started = time.perf_counter()
@@ -424,6 +460,9 @@ def main() -> None:
 
         with st.expander("Detected Workbook Schema", expanded=False):
             st.code(session.profile.to_prompt_context(), language="text")
+
+        st.divider()
+        _render_data_cleaning_status(session)
 
     tab_test, tab_reviews = st.tabs(["💬 Test Agent", "📊 Review Logs"])
 
