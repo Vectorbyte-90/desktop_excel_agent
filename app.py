@@ -402,23 +402,9 @@ def main() -> None:
     st.title("📊 Excel AI Agent — Testing & Review")
     st.caption("Test natural-language Excel queries, formulas, pivots, and charts, inspect the generated plan, and log review feedback.")
 
-    host_key = _get_host_api_key()
-
     with st.sidebar:
         st.header("Test Setup")
         tester_name = st.text_input("Tester Name", value="Anonymous", help="Recorded with your review feedback.")
-
-        if host_key:
-            st.success("Host GEMINI_API_KEY is configured.")
-            override_key = st.text_input("Override Gemini API Key (optional)", type="password")
-            effective_key = override_key.strip() or host_key
-        else:
-            effective_key = st.text_input(
-                "Gemini API Key",
-                type="password",
-                help="Required unless GEMINI_API_KEY is set on the host.",
-            ).strip()
-
         model_name = st.text_input("Gemini Model", value=DEFAULT_MODEL)
 
         st.divider()
@@ -427,7 +413,7 @@ def main() -> None:
 
         try:
             wb_path, wb_name, source_id = _stage_workbook(uploaded_file)
-            session = _load_or_refresh_session(wb_path, source_id, effective_key, model_name.strip() or DEFAULT_MODEL)
+            session = _load_or_refresh_session(wb_path, source_id, api_key, model_name.strip() or DEFAULT_MODEL)
         except Exception as exc:
             st.error(f"Failed to load workbook: {exc}")
             return
@@ -468,14 +454,11 @@ def main() -> None:
     tab_test, tab_reviews = st.tabs(["💬 Test Agent", "📊 Review Logs"])
 
     with tab_test:
-        if not effective_key:
-            st.warning("Enter a Gemini API Key in the sidebar (or set `GEMINI_API_KEY` in environment / Streamlit secrets) to run queries.")
-
         st.markdown("**Quick sample prompts:**")
         chip_cols = st.columns(len(EXAMPLE_PROMPTS))
         queued_prompt: Optional[str] = None
         for idx, example in enumerate(EXAMPLE_PROMPTS):
-            if chip_cols[idx].button(example, key=f"ex_{idx}", disabled=not bool(effective_key)):
+            if chip_cols[idx].button(example, key=f"ex_{idx}"):
                 queued_prompt = example
 
         for turn in st.session_state.turns:
@@ -504,7 +487,6 @@ def main() -> None:
 
         chat_prompt = st.chat_input(
             "Ask a question or request a formula, pivot, chart, or export...",
-            disabled=not bool(effective_key),
         )
 
         active_prompt = queued_prompt or chat_prompt
