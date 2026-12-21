@@ -121,11 +121,12 @@ def _run_question(session: ExcelAgentSession, question: str, workbook_name: str)
     try:
         output: AgentTurnOutput = session.handle_question(question)
         elapsed_ms = int((time.perf_counter() - started) * 1000)
+        cleaning_result = getattr(output, "cleaning_result", None)
         output_path = (
             output.export_result.output_path
             if output.export_result is not None
-            else output.cleaning_result.output_path
-            if output.cleaning_result is not None
+            else cleaning_result.output_path
+            if cleaning_result is not None
             else None
         )
         export_bytes = _read_export_bytes(output_path)
@@ -170,8 +171,9 @@ def _render_turn_output(turn: dict[str, Any], session: ExcelAgentSession) -> Non
         if output.message:
             st.markdown(output.message)
 
-        if output.cleaning_result is not None:
-            result = output.cleaning_result
+        cleaning_result = getattr(output, "cleaning_result", None)
+        if cleaning_result is not None:
+            result = cleaning_result
             st.caption("Applied: " + ", ".join(result.operations_applied))
             c1, c2, c3 = st.columns(3)
             c1.metric("Rows removed", result.rows_removed)
