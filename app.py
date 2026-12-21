@@ -30,6 +30,7 @@ EXAMPLE_PROMPTS = [
     "Create a pivot table of Amount by Region",
     "Show rows where Amount > 1000",
     "Complete any blank columns with Excel formulas",
+    "Clean the active sheet: remove empty rows, empty columns, duplicates, and trim whitespace",
 ]
 
 
@@ -114,58 +115,21 @@ def _read_export_bytes(export_path_str: Optional[str]) -> Optional[bytes]:
     return None
 
 
-def _render_data_cleaning_status(session: ExcelAgentSession) -> None:
-    st.subheader("Data Cleaning")
-    st.success("Automatic cleaning enabled")
-
-    active_profile = (
-        session.profile.sheets.get(session.active_sheet)
-        if session.active_sheet
-        else None
-    )
-    if active_profile is None:
-        st.caption("No usable worksheet is selected.")
-        return
-
-    active_df = session.workbook_data.get_df(session.active_sheet)
-    blank_count = int(active_df.isna().sum().sum())
-    c1, c2 = st.columns(2)
-    c1.metric("Data Rows", active_profile.row_count)
-    c2.metric("Blank Cells", blank_count)
-
-    with st.expander("Cleaning details", expanded=False):
-        st.caption(
-            "Applied automatically while loading the workbook: blank rows removed, "
-            "header names normalized, surrounding text whitespace trimmed, and "
-            "currency/numeric values parsed."
-        )
-        st.write(
-            f"Detected header row: **{active_profile.header_row}** · "
-            f"Columns: **{active_profile.column_count}**"
-        )
-        if active_profile.warnings:
-            for warning in active_profile.warnings:
-                st.warning(warning)
-        else:
-            st.caption("No mixed-type or formula-cache warnings detected.")
-
-
 def _run_question(session: ExcelAgentSession, question: str, workbook_name: str) -> None:
     turn_id = uuid.uuid4().hex[:8]
     started = time.perf_counter()
     try:
         output: AgentTurnOutput = session.handle_question(question)
         elapsed_ms = int((time.perf_counter() - started) * 1000)
-        export_bytes = (
-            _read_export_bytes(output.export_result.output_path)
+        output_path = (
+            output.export_result.output_path
             if output.export_result is not None
+            else output.cleaning_result.output_path
+            if output.cleaning_result is not None
             else None
         )
-        export_filename = (
-            Path(output.export_result.output_path).name
-            if output.export_result is not None
-            else None
-        )
+        export_bytes = _read_export_bytes(output_path)
+        export_filename = Path(output_path).name if output_path else None
         st.session_state.turns.append(
             {
                 "turn_id": turn_id,
@@ -205,6 +169,25 @@ def _render_turn_output(turn: dict[str, Any], session: ExcelAgentSession) -> Non
     elif output is not None:
         if output.message:
             st.markdown(output.message)
+
+        if output.cleaning_result is not None:
+            result = output.cleaning_result
+            st.caption("Applied: " + ", ".join(result.operations_applied))
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Rows removed", result.rows_removed)
+            c2.metric("Columns removed", result.columns_removed)
+            c3.metric("Duplicates removed", result.duplicates_removed)
+            c4, c5 = st.columns(2)
+            c4.metric("Text cells trimmed", result.cells_trimmed)
+            c5.metric("Cells case-normalized", result.cells_normalized)
+            if turn.get("export_bytes") and turn.get("export_filename"):
+                st.download_button(
+                    label=f"Download cleaned workbook: {turn['export_filename']}",
+                    data=turn["export_bytes"],
+                    file_name=turn["export_filename"],
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key=f"cleaned_{turn['turn_id']}",
+                )
 
         if output.query_result is not None:
             qr = output.query_result
@@ -447,9 +430,6 @@ def main() -> None:
 
         with st.expander("Detected Workbook Schema", expanded=False):
             st.code(session.profile.to_prompt_context(), language="text")
-
-        st.divider()
-        _render_data_cleaning_status(session)
 
     tab_test, tab_reviews = st.tabs(["💬 Test Agent", "📊 Review Logs"])
 

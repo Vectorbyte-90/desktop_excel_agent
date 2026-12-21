@@ -20,6 +20,7 @@ from schemas import (
     AgentPlan,
     AggregationSpec,
     ChartSpec,
+    CleaningSpec,
     FilterCondition,
     FormulaColumnSpec,
     PivotSpec,
@@ -272,6 +273,60 @@ def test_agent_session_end_to_end_with_mocked_gemini(tmp_path: Path) -> None:
     exported_df = pd.read_excel(exp_res.output_path, engine="openpyxl")
     assert list(exported_df.columns) == ["Count", "Total"]
     assert exported_df.iloc[0].to_dict() == {"Count": 2, "Total": 350}
+
+
+def test_agent_session_cleans_and_preserves_original_workbook(tmp_path: Path) -> None:
+    source_path = tmp_path / "staff.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Staff"
+    ws["A1"] = "Staff register"
+    ws.append([])
+    ws.append(["Name", None, "Department"])
+    ws.append(["  Alice  ", None, "Sales"])
+    ws.append([])
+    ws.append(["Alice", None, "Sales"])
+    ws.append(["Bob   Smith", None, "HR"])
+    wb.save(source_path)
+    wb.close()
+
+    session = ExcelAgentSession(source_path)
+    output = session.execute_plan(
+        AgentPlan(
+            intent="CLEAN",
+            sheet_name="Staff",
+            cleaning=CleaningSpec(
+                operations=[
+                    "TRIM_WHITESPACE",
+                    "COLLAPSE_WHITESPACE",
+                    "REMOVE_EMPTY_ROWS",
+                    "REMOVE_DUPLICATES",
+                    "REMOVE_EMPTY_COLUMNS",
+                ]
+            ),
+        )
+    )
+
+    result = output.cleaning_result
+    assert result is not None
+    assert result.rows_removed == 1
+    assert result.columns_removed == 1
+    assert result.duplicates_removed == 1
+    assert result.cells_trimmed == 2
+
+    cleaned = openpyxl.load_workbook(result.output_path, data_only=False)
+    cleaned_ws = cleaned["Staff"]
+    assert [cleaned_ws.cell(row=3, column=col).value for col in (1, 2)] == ["Name", "Department"]
+    assert [cleaned_ws.cell(row=4, column=col).value for col in (1, 2)] == ["Alice", "Sales"]
+    assert [cleaned_ws.cell(row=5, column=1).value, cleaned_ws.cell(row=5, column=2).value] == [
+        "Bob Smith",
+        "HR",
+    ]
+    cleaned.close()
+
+    original = openpyxl.load_workbook(source_path, data_only=False)
+    assert original["Staff"]["A4"].value == "  Alice  "
+    original.close()
 
 
 def _create_sales_order_register(path: Path) -> Path:

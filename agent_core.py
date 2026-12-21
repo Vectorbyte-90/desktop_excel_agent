@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -14,6 +15,7 @@ from exporter import (
     export_pivot_result,
     export_query_result,
 )
+from cleaning_engine import clean_workbook
 from formula_engine import resolve_formula_plan
 from ingestion import WorkbookData, load_workbook_data
 from pivot_engine import build_pivot_table
@@ -21,11 +23,13 @@ from query_engine import execute_query, resolve_column_name, resolve_sheet_name
 from schemas import (
     AgentPlan,
     ChartSpec,
+    CleaningResult,
     ExportResult,
     FormulaPlanResult,
     PivotResult,
     PivotSpec,
     QueryResult,
+    CleaningSpec,
     SheetProfile,
     WorkbookProfile,
 )
@@ -69,12 +73,20 @@ Intent rules:
 4. CHART: Use when the user asks to create/plot a chart or graph (bar, column, line, or pie chart).
    - Populate `chart` with `chart_type` ("column", "bar", "line", or "pie"), `title`, `category_column`, and `value_columns`.
    - If the user wants a chart of the previous query/pivot, omit `category_column`/`value_columns` or match the previous result.
-5. EXPORT: Use when the user asks to export, save, or write the previous query/pivot/formula results to an .xlsx file.
+5. CLEAN: Use when the user asks to clean or standardize worksheet data.
+   - Populate `cleaning.operations` with any requested operations:
+     REMOVE_EMPTY_ROWS, REMOVE_EMPTY_COLUMNS, REMOVE_DUPLICATES, TRIM_WHITESPACE,
+     COLLAPSE_WHITESPACE (repeated/internal spaces), NORMALIZE_CASE.
+   - For NORMALIZE_CASE, set `case_mode` to lower, upper, or title.
+   - Use `columns` to restrict text transformations or empty-column removal when specified.
+   - For duplicate removal, leave `deduplicate_by` empty unless the user names the columns that define a duplicate.
+   - Target the active sheet unless another sheet is explicitly named. Cleaning is performed on a copy and returns a downloadable workbook.
+6. EXPORT: Use when the user asks to export, save, or write the previous query/pivot/formula results to an .xlsx file.
    - If the user combines a query AND asks to export or chart it in the same prompt,
      set intent="QUERY", populate filters/aggregations/etc., AND set export_path / export_sheet_name / chart.
-6. CLARIFY: Use when the target sheet/column does not exist (e.g., user asks to look up a column from a sheet
+7. CLARIFY: Use when the target sheet/column does not exist (e.g., user asks to look up a column from a sheet
    that doesn't contain it) or the request is genuinely ambiguous; explain which columns are available in clarification_or_reason.
-7. UNSUPPORTED: Use for requests outside spreadsheet analysis/formulas/pivots/charts/exporting; explain briefly in clarification_or_reason.
+8. UNSUPPORTED: Use for requests outside spreadsheet analysis/formulas/pivots/charts/cleaning/exporting; explain briefly in clarification_or_reason.
 """
 
 
@@ -86,6 +98,7 @@ class AgentTurnOutput:
     query_result: Optional[QueryResult] = None
     formula_result: Optional[FormulaPlanResult] = None
     pivot_result: Optional[PivotResult] = None
+    cleaning_result: Optional[CleaningResult] = None
     export_result: Optional[ExportResult] = None
     message: Optional[str] = None
 
@@ -209,6 +222,36 @@ class ExcelAgentSession:
             return AgentTurnOutput(
                 plan=plan,
                 message=plan.clarification_or_reason or "Please clarify or rephrase your request.",
+            )
+
+        if plan.intent == "CLEAN":
+            if plan.cleaning is None:
+                raise ValueError("Cleaning request is missing its cleaning operations.")
+            source_path = self.working_workbook_path or self.workbook_path
+            output_path = source_path.with_name(
+                f"{source_path.stem}_cleaned_{uuid.uuid4().hex[:8]}.xlsx"
+            )
+            clean_result = clean_workbook(
+                self.workbook_data,
+                plan.cleaning,
+                source_path,
+                output_path,
+                default_sheet=self.active_sheet,
+                requested_sheet=plan.sheet_name,
+            )
+            self.reload(file_path=output_path)
+            self.active_sheet = clean_result.sheet_name
+            return AgentTurnOutput(
+                plan=plan,
+                cleaning_result=clean_result,
+                message=(
+                    f"Cleaned worksheet '{clean_result.sheet_name}'. "
+                    f"Removed {clean_result.rows_removed} empty row(s), "
+                    f"{clean_result.columns_removed} empty column(s), and "
+                    f"{clean_result.duplicates_removed} duplicate row(s); "
+                    f"trimmed {clean_result.cells_trimmed} text cell(s) and "
+                    f"normalized {clean_result.cells_normalized} cell(s)."
+                ),
             )
 
         if plan.intent == "QUERY":

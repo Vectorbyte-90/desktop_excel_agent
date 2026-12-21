@@ -7,10 +7,11 @@ A stateful, natural-language Excel assistant powered by Google Gemini (`google-g
 
 - **Natural-Language Queries**: Filter, group, aggregate (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`, `MEDIAN`, `DISTINCT_COUNT`), sort, and limit rows.
 - **Excel Formula Generation**: Add calculated columns, fill blank columns, create cross-sheet lookups (`INDEX`/`MATCH`, `VLOOKUP`), and add summary KPI formulas.
+- **Prompt-Driven Data Cleaning**: Remove empty rows and columns or duplicates, trim/collapse whitespace, and normalize text case; cleaned workbooks are saved as downloadable copies.
 - **Pivot Tables & Charts**: Build cross-tabulations and column, bar, line, or pie charts exported directly into `.xlsx` sheets.
 - **Streamlit Testing & Review UI (`app.py`)**:
   - Upload any `.xlsx` workbook (or test with the included `practice.xlsx`).
-  - Automatic data cleaning status: blank rows are excluded, headers are normalized, text whitespace is trimmed, and currency/numeric values are parsed.
+  - Request cleaning operations in natural language from the chat interface.
   - Switch active worksheets, override header rows, and inspect detected schemas.
   - View the generated `AgentPlan` JSON and execution timing on every turn.
   - Built-in **Tester Review & Feedback** form (👍/👎 + notes) saved to `review_logs.jsonl` with a **Review Logs** dashboard and JSONL/CSV export.
@@ -22,6 +23,7 @@ A stateful, natural-language Excel assistant powered by Google Gemini (`google-g
 - `app.py` — Streamlit web UI for testing, plan inspection, and collecting tester reviews
 - `excel_agent.py` — Interactive CLI entrypoint
 - `ingestion.py` — Workbook loading, header detection, and schema profiling
+- `cleaning_engine.py` — Safe, deterministic worksheet cleaning on a workbook copy
 - `query_engine.py` — Deterministic `pandas` query execution
 - `formula_engine.py` — Excel formula resolution and validation
 - `pivot_engine.py` — Pivot table builder
@@ -43,10 +45,11 @@ A stateful, natural-language Excel assistant powered by Google Gemini (`google-g
    pip install -r requirements.txt
    ```
 
-3. **Configure your Gemini API key** (optional if you prefer entering it in the UI/CLI):
+3. **Configure the Gemini API key** (required for the Streamlit app; users do not enter their own key in the UI):
    ```powershell
    $env:GEMINI_API_KEY = "your-gemini-api-key"
    ```
+   For Streamlit Community Cloud, add `GEMINI_API_KEY` under **App settings → Secrets**.
 
 ## Usage
 
@@ -62,7 +65,7 @@ Run locally:
 - **Share publicly (Streamlit Community Cloud)**:
   1. Push this repository to GitHub.
   2. Deploy on [share.streamlit.io](https://share.streamlit.io) with `app.py` as the main file.
-  3. (Optional) Add `GEMINI_API_KEY = "your-key"` under **App settings → Secrets** so testers don't need their own key.
+  3. Add `GEMINI_API_KEY = "your-key"` under **App settings → Secrets**; testers use this configured key.
 
 ### 2. Interactive CLI
 

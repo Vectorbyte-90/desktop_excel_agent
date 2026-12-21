@@ -149,10 +149,28 @@ class PivotSpec(BaseModel):
     target_sheet_name: Optional[str] = None
 
 
+class CleaningSpec(BaseModel):
+    """Deterministic data-cleaning operations to apply to one worksheet."""
+
+    operations: list[
+        Literal[
+            "REMOVE_EMPTY_ROWS",
+            "REMOVE_EMPTY_COLUMNS",
+            "REMOVE_DUPLICATES",
+            "TRIM_WHITESPACE",
+            "COLLAPSE_WHITESPACE",
+            "NORMALIZE_CASE",
+        ]
+    ] = Field(default_factory=list)
+    columns: list[str] = Field(default_factory=list)
+    deduplicate_by: list[str] = Field(default_factory=list)
+    case_mode: Optional[Literal["lower", "upper", "title"]] = None
+
+
 class AgentPlan(BaseModel):
     """Structured plan emitted by Gemini for a natural-language user request."""
 
-    intent: Literal["QUERY", "FORMULA", "PIVOT", "CHART", "EXPORT", "CLARIFY", "UNSUPPORTED"]
+    intent: Literal["QUERY", "FORMULA", "PIVOT", "CHART", "CLEAN", "EXPORT", "CLARIFY", "UNSUPPORTED"]
     sheet_name: Optional[str] = None
     filters: list[FilterCondition] = Field(default_factory=list)
     filter_logic: Literal["AND", "OR"] = "AND"
@@ -164,6 +182,7 @@ class AgentPlan(BaseModel):
     formula_columns: list[FormulaColumnSpec] = Field(default_factory=list)
     summary_formulas: list[SummaryFormulaSpec] = Field(default_factory=list)
     pivot: Optional[PivotSpec] = None
+    cleaning: Optional[CleaningSpec] = None
     chart: Optional[ChartSpec] = None
     export_sheet_name: Optional[str] = None
     export_path: Optional[str] = None
@@ -236,3 +255,16 @@ class ExportResult(BaseModel):
     chart_added: bool = False
     chart_title: Optional[str] = None
     warnings: list[str] = Field(default_factory=list)
+
+
+class CleaningResult(BaseModel):
+    """Outcome of cleaning a worksheet and saving a new workbook copy."""
+
+    output_path: str
+    sheet_name: str
+    operations_applied: list[str] = Field(default_factory=list)
+    rows_removed: int = 0
+    columns_removed: int = 0
+    duplicates_removed: int = 0
+    cells_trimmed: int = 0
+    cells_normalized: int = 0
