@@ -33,14 +33,15 @@ EXAMPLE_PROMPTS = [
 ]
 
 
-def _get_host_api_key() -> str:
-    try:
-        secret_val = st.secrets.get("GEMINI_API_KEY", "")
-        if secret_val:
-            return str(secret_val).strip()
-    except Exception:
-        pass
-    return os.environ.get("GEMINI_API_KEY", "").strip()
+def get_gemini_api_key() -> str | None:
+    if "GEMINI_API_KEY" in st.secrets:
+        return st.secrets["GEMINI_API_KEY"]
+    return os.getenv("GEMINI_API_KEY")
+
+api_key = get_gemini_api_key()
+if not api_key:
+    st.error("App API key is not configured yet.")
+    st.stop()
 
 
 def _init_session_state() -> None:
@@ -402,10 +403,6 @@ def main() -> None:
     st.caption("Test natural-language Excel queries, formulas, pivots, and charts, inspect the generated plan, and log review feedback.")
 
     host_key = _get_host_api_key()
-
-    with st.sidebar:
-        st.header("Test Setup")
-        tester_name = st.text_input("Tester Name", value="Anonymous", help="Recorded with your review feedback.")
 
         if host_key:
             st.success("Host GEMINI_API_KEY is configured.")
