@@ -404,11 +404,11 @@ def main() -> None:
 
     host_key = _get_host_api_key()
 
-        if host_key:
+    if host_key:
             st.success("Host GEMINI_API_KEY is configured.")
             override_key = st.text_input("Override Gemini API Key (optional)", type="password")
             effective_key = override_key.strip() or host_key
-        else:
+    else:
             effective_key = st.text_input(
                 "Gemini API Key",
                 type="password",
