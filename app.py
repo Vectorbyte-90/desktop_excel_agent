@@ -404,11 +404,15 @@ def main() -> None:
 
     host_key = _get_host_api_key()
 
-    if host_key:
+    with st.sidebar:
+        st.header("Test Setup")
+        tester_name = st.text_input("Tester Name", value="Anonymous", help="Recorded with your review feedback.")
+
+        if host_key:
             st.success("Host GEMINI_API_KEY is configured.")
             override_key = st.text_input("Override Gemini API Key (optional)", type="password")
             effective_key = override_key.strip() or host_key
-    else:
+        else:
             effective_key = st.text_input(
                 "Gemini API Key",
                 type="password",
